@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the release version
+        run: node scripts/check-version.mjs
+
+      - name: Test
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Check the project
+        run: pnpm run check
+
+      - name: Pack the addon
+        run: pnpm run pack
+
+      # The release installer requires package.json, resource.toml and the
+      # scripts at the archive root, so the archive is built from the packed
+      # directory's contents. The pack ownership marker is not addon content.
+      - name: Build the release archive
+        run: |
+          cd .cybermp/pack/hotreload
+          zip -r "$GITHUB_WORKSPACE/hotreload.zip" . -x '.cybermp-pack.json'
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          draft: true
+          files: hotreload.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
