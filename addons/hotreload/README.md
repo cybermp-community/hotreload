@@ -35,15 +35,11 @@ back to polling watchers.
 
 A restart is a stop and a start, so the resource's initialization runs again.
 The addon records the reload in server-global meta under the key `hotreload`, so
-the resource can tell a hot restart from a cold boot and keep player state:
+the resource can tell a hot restart from a cold boot and keep player state. The
+package ships the shape:
 
 ```ts
-interface HotreloadState {
-  v: 1;
-  windowMs: number;
-  pending: Record<string, { seq: number; at: number }>;
-  last: Record<string, { seq: number; at: number }>;
-}
+import type { HotreloadState } from '@cybermp-community/hotreload';
 
 const me = mp.resources.getCurrentName();
 const state = mp.meta.getGlobalMeta<HotreloadState>('hotreload');

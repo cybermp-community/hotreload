@@ -41,15 +41,11 @@ respawned. The addon cannot change how the server restarts a resource, but it
 records the reload so the resource can tell a hot restart from a cold boot.
 
 The state lives in server-global meta under the key `hotreload`, owned by the
-server and therefore still readable after the resource restarts:
+server and therefore still readable after the resource restarts. The package
+ships the shape, so import it instead of re-declaring it:
 
 ```ts
-interface HotreloadState {
-  v: 1;
-  windowMs: number;                                    // 10_000
-  pending: Record<string, { seq: number; at: number }>; // restart issued
-  last: Record<string, { seq: number; at: number }>;    // restart finished
-}
+import type { HotreloadState } from '@cybermp-community/hotreload';
 ```
 
 Read it in your resource:
