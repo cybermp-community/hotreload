@@ -1,0 +1,11 @@
+{
+  "name": "@cybermp-community/hotreload",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Restarts CyberMP resources when their files change (development only).",
+  "type": "module",
+  "cybermp": {
+    "resource": "hotreload",
+    "build": { "server": { "entry": "server/src/index.ts" } }
+  }
+}

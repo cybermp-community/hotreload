@@ -1,0 +1,26 @@
+{
+  "name": "cybermp-hotreload",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A CyberMP project built with the community toolchain.",
+  "type": "module",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.13.0 <23 || >=23.5.0"
+  },
+  "scripts": {
+    "build": "cybermp build",
+    "check": "cybermp check",
+    "download": "cybermp download",
+    "lint": "biome check .",
+    "dev": "cybermp run",
+    "prod": "cybermp run --prod",
+    "pack": "cybermp pack hotreload --out .cybermp/pack",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r --if-present run typecheck"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@cybermp-community/resource-builder": "link:../cybermp-resource-builder/packages/resource-builder"
+  }
+}
