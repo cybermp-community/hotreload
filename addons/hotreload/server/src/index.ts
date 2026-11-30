@@ -15,6 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ResourceState } from '@cybermp/server-types';
+import { registerExports } from './exports.js';
 import { planWatch, resourcesDirFrom } from './manifest.js';
 import { chokidarFactory, describe, WatcherRegistry } from './registry.js';
 import {
@@ -147,27 +148,10 @@ function start(): void {
   // `MpExports` is not declared by `MpServer` in @cybermp/server-types 3.2.8, so
   // the wrapper is registered only when the runtime actually provides the
   // primitive, and the meta key stays the contract.
-  const exportsApi = (mp as unknown as { exports?: unknown }).exports;
-  if (typeof exportsApi === 'function') {
-    try {
-      const register = exportsApi as (name: string, fn: (...args: unknown[]) => unknown) => void;
-      register('wasHotRestart', (name: unknown) => wrap(() => reloadInfo(readState(), String(name), Date.now()) !== undefined));
-      register('reloadInfo', (name: unknown) => wrap(() => reloadInfo(readState(), String(name), Date.now()) ?? null));
-      log('registered mp.exports.hotreload');
-    } catch (error) {
-      log(`export registration failed: ${describe(error)}`);
-    }
-  }
-}
-
-/** Run an exported function so a throw never crosses the resource boundary. */
-function wrap(fn: () => unknown): unknown {
-  try {
-    return fn();
-  } catch (error) {
-    log(`export call failed: ${describe(error)}`);
-    return null;
-  }
+  registerExports((mp as unknown as { exports?: unknown }).exports, {
+    reloadInfo: (name) => reloadInfo(readState(), name, Date.now()),
+    log,
+  });
 }
 
 if (process.env.NODE_ENV === 'development') {

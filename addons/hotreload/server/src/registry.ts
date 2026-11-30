@@ -48,11 +48,19 @@ export interface Watcher {
   close(): Promise<void> | void;
 }
 
+/** Callbacks a watcher reports through. */
+export interface WatcherHandlers {
+  /** A watched file changed. */
+  onChange: (file: string) => void;
+  /** The watcher reported an error (EMFILE, inotify limit, permissions). */
+  onError: (error: unknown) => void;
+}
+
 /** Creates a watcher; injected so tests can observe wiring. */
 export type WatcherFactory = (
   files: string[],
   options: WatchOptions,
-  onChange: (file: string) => void,
+  handlers: WatcherHandlers,
 ) => Watcher;
 
 /** Collaborators of {@link WatcherRegistry}. */
@@ -63,9 +71,13 @@ export interface RegistryDeps {
 }
 
 /** The default factory: a real chokidar watcher over the given files. */
-export const chokidarFactory: WatcherFactory = (files, options, onChange) => {
+export const chokidarFactory: WatcherFactory = (files, options, handlers) => {
   const watcher = chokidar.watch(files, options);
-  watcher.on('change', onChange);
+  watcher.on('change', handlers.onChange);
+  // An unhandled `error` event on an EventEmitter throws; chokidar reports
+  // EMFILE, inotify limits and permission failures that way, so it is routed
+  // to the log like every other failure of this addon.
+  watcher.on('error', handlers.onError);
   return { close: () => watcher.close() };
 };
 
@@ -79,9 +91,10 @@ export class WatcherRegistry {
   /** Start watching `name`, unless it is already watched. */
   ensure(name: string, files: string[]): void {
     if (this.watchers.has(name)) return;
-    const watcher = this.deps.createWatcher(files, watchOptions(process.env), (file) =>
-      this.handleChange(name, file),
-    );
+    const watcher = this.deps.createWatcher(files, watchOptions(process.env), {
+      onChange: (file) => this.handleChange(name, file),
+      onError: (error) => this.deps.log(`watcher error for ${name}: ${describe(error)}`),
+    });
     this.watchers.set(name, watcher);
     this.deps.log(`watching ${name} (${files.length} files)`);
   }

@@ -36,7 +36,11 @@ if (declared !== version) {
   fail(`package.json is ${version}, resource.toml is ${declared}`);
 }
 
-const tag = process.env.GITHUB_REF_NAME;
+const refType = process.env.GITHUB_REF_TYPE;
+const tag =
+  refType === 'tag' || (refType === undefined && (process.env.GITHUB_REF ?? '').startsWith('refs/tags/'))
+    ? process.env.GITHUB_REF_NAME
+    : undefined;
 if (tag !== undefined && tag !== '' && tag !== `v${version}`) {
   fail(`tag ${tag} does not match v${version}`);
 }

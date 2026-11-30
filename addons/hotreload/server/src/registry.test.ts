@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { WatcherRegistry, watchOptions } from './registry.js';
 
 const makeDeps = () => {
-  const watchers: Array<{ files: string[]; onChange: (f: string) => void; closed: boolean }> = [];
+  const watchers: Array<{
+    files: string[];
+    onChange: (f: string) => void;
+    onError: (e: unknown) => void;
+    closed: boolean;
+  }> = [];
   const restarts: string[] = [];
   const logs: string[] = [];
   const deps = {
-    createWatcher: (files: string[], _o: unknown, onChange: (f: string) => void) => {
-      const entry = { files, onChange, closed: false };
+    createWatcher: (
+      files: string[],
+      _o: unknown,
+      handlers: { onChange: (f: string) => void; onError: (e: unknown) => void },
+    ) => {
+      const entry = { files, onChange: handlers.onChange, onError: handlers.onError, closed: false };
       watchers.push(entry);
       return { close: () => { entry.closed = true; } };
     },
@@ -88,6 +97,15 @@ describe('WatcherRegistry', () => {
     registry.stopAll();
     expect(watchers[1]?.closed).toBe(true);
     expect(registry.size).toBe(0);
+  });
+
+  it('logs watcher errors instead of letting them escape', () => {
+    const { deps, watchers, logs } = makeDeps();
+    const registry = new WatcherRegistry(deps);
+    registry.ensure('hud', ['/r/hud/server.js']);
+    expect(() => watchers[0]?.onError(new Error('EMFILE: too many open files'))).not.toThrow();
+    expect(logs.join('\n')).toContain('EMFILE');
+    expect(logs.join('\n')).toContain('hud');
   });
 
   it('does not throw when a watcher close rejects', async () => {

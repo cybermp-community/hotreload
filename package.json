@@ -16,7 +16,7 @@
     "dev": "cybermp run",
     "prod": "cybermp run --prod",
     "pack": "cybermp pack hotreload",
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && node --test scripts/",
     "typecheck": "pnpm -r --if-present run typecheck"
   },
   "devDependencies": {
