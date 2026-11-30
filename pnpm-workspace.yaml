@@ -7,3 +7,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@cybermp-community/addon@0.3.0"
+  - "@cybermp-community/resource-builder@0.3.0"
