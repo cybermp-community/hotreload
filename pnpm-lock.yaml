@@ -170,8 +170,8 @@ importers:
         specifier: ^2.6.9
         version: 2.6.9
       '@cybermp-community/resource-builder':
-        specifier: ^0.3.0
-        version: 0.3.0(@types/node@26.6.11)
+        specifier: ^0.4.0
+        version: 0.4.0(@types/node@26.6.11)
 
   addons/hotreload: {}
 
@@ -291,13 +291,13 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@cybermp-community/addon@0.3.0':
-    resolution: {integrity: sha512-nqdXb2cO/zLaqgAFqjZ9blMB5ZwGITo+qpVxmEJZC31yRXWuwUOjAU60vIYk1KkPy1J1N6kzEaNROV17QEBCKw==}
+  '@cybermp-community/addon@0.4.0':
+    resolution: {integrity: sha512-MD1EAAqYVJSFJR/cP/hfWsnqaaWqnbN4pH474vU96NMhfJBqvWDSleag2KQtrPcgpDvUghpflGZjEepbjXttBA==}
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@cybermp-community/resource-builder@0.3.0':
-    resolution: {integrity: sha512-ImomObaRBCw5D/2cm2JFKyyfVJ32z9NwwQHeCRy5aRp7PT4iQCcFulUXvArz33jol7V/wJRz9B7ibbW5ut3XBg==}
+  '@cybermp-community/resource-builder@0.4.0':
+    resolution: {integrity: sha512-SSIzfBHnXacKwhEOgwSiwwrERfN9T7QgWp3kSGd9Yv6XzsP13O9cc1WbZ5i++2bKrzv+SQnWogRoysxk3aVzzQ==}
     engines: {node: '>=22.13.0 <23 || >=23.5.0'}
     hasBin: true
 
@@ -1238,13 +1238,13 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.9':
     optional: true
 
-  '@cybermp-community/addon@0.3.0':
+  '@cybermp-community/addon@0.4.0':
     dependencies:
       smol-toml: 1.9.1
 
-  '@cybermp-community/resource-builder@0.3.0(@types/node@26.6.11)':
+  '@cybermp-community/resource-builder@0.4.0(@types/node@26.6.11)':
     dependencies:
-      '@cybermp-community/addon': 0.3.0
+      '@cybermp-community/addon': 0.4.0
       '@inquirer/prompts': 8.8.1(@types/node@26.6.11)
       adm-zip: 0.6.1
       esbuild: 0.28.2

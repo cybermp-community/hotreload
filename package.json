@@ -22,6 +22,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
-    "@cybermp-community/resource-builder": "^0.3.0"
+    "@cybermp-community/resource-builder": "^0.4.0"
   }
 }
