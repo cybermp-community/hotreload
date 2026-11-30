@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WatcherRegistry, watchOptions } from './registry.js';
+import { WatcherRegistry, watchOptions } from './registry';
 
 const makeDeps = () => {
   const watchers: Array<{

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planWatch, resourcesDirFrom } from './manifest.js';
+import { planWatch, resourcesDirFrom } from './manifest';
 
 const dir = '/r/hud';
 const base = { resourceName: 'hud', selfName: 'hotreload', resourceDir: dir };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerExports } from './exports.js';
+import { registerExports } from './exports';
 import type { ReloadEntry } from '@cybermp-community/hotreload-shared';
 
 const entry: ReloadEntry = { seq: 3, at: 1_000 };

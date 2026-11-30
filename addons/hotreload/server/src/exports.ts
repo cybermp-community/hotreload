@@ -13,7 +13,7 @@
  * it never lets a throw cross a resource boundary.
  */
 import type { ReloadEntry } from '@cybermp-community/hotreload-shared';
-import { describe } from './registry.js';
+import { describe } from './registry';
 
 /** Shape of the register half of `mp.exports`. */
 export type ExportRegistrar = (name: string, fn: (...args: unknown[]) => unknown) => void;

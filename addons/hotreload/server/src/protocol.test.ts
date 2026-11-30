@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dropResource, emptyState, markPending, markStarted, parseState, reloadInfo, WINDOW_MS,
-} from './protocol.js';
+} from './protocol';
 
 const T = 1_000_000;
 

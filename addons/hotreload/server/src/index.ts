@@ -15,9 +15,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ResourceState } from '@cybermp/server-types';
-import { registerExports } from './exports.js';
-import { planWatch, resourcesDirFrom } from './manifest.js';
-import { chokidarFactory, describe, WatcherRegistry } from './registry.js';
+import { registerExports } from './exports';
+import { planWatch, resourcesDirFrom } from './manifest';
+import { chokidarFactory, describe, WatcherRegistry } from './registry';
 import {
   dropResource,
   markPending,
@@ -25,7 +25,7 @@ import {
   parseState,
   PROTOCOL_KEY,
   reloadInfo,
-} from './protocol.js';
+} from './protocol';
 import type { HotreloadState } from '@cybermp-community/hotreload-shared';
 
 const SELF_FALLBACK = 'hotreload';
