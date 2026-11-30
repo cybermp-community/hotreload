@@ -5,9 +5,14 @@ const dir = '/r/hud';
 const base = { resourceName: 'hud', selfName: 'hotreload', resourceDir: dir };
 
 describe('resourcesDirFrom', () => {
-  it('takes the directory that contains the addon directory', () => {
-    expect(resourcesDirFrom('/srv/project/resources/hotreload')).toBe('/srv/project/resources');
-    expect(resourcesDirFrom('/opt/custom-rdir/hotreload')).toBe('/opt/custom-rdir');
+  it('reads -rdir from the server arguments', () => {
+    expect(resourcesDirFrom(['-run', '-rdir=/opt/custom-rdir'], '/srv/project')).toBe('/opt/custom-rdir');
+    expect(resourcesDirFrom(['-run', '-rdir=resources'], '/srv/project')).toBe('/srv/project/resources');
+    expect(resourcesDirFrom(['-run', '-rdir', '/opt/two-token'], '/srv/project')).toBe('/opt/two-token');
+  });
+
+  it('falls back to resources next to the project root', () => {
+    expect(resourcesDirFrom(['-run'], '/srv/project')).toBe('/srv/project/resources');
   });
 });
 

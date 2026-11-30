@@ -15,7 +15,7 @@
     "lint": "biome check .",
     "dev": "cybermp run",
     "prod": "cybermp run --prod",
-    "pack": "cybermp pack hotreload --out .cybermp/pack",
+    "pack": "cybermp pack hotreload",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r --if-present run typecheck"
   },

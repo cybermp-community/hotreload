@@ -11,7 +11,7 @@
  * resolved against the resource directory the caller provides, so the unit
  * tests need neither a filesystem nor a server.
  */
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { parse } from 'smol-toml';
 
 /** Why a resource is not watched. Logged once per resource by the glue layer. */
@@ -38,14 +38,25 @@ export interface WatchInput {
 }
 
 /**
- * The resources directory that contains this addon's own bundle.
+ * The resources directory the server was pointed at.
  *
- * The bundle lives at `<resourcesDir>/hotreload/server.js`, so its parent is the
- * resources directory — which is not always `./resources`, because the server
- * takes it as `-rdir`.
+ * The server runs the addon from `resources/<name>/server.js`, but it is not a
+ * CommonJS module in the usual sense — `__dirname` is undefined inside the
+ * script — so the directory cannot be derived from the file's location. The
+ * server is started with `-rdir=<dir>` (`cybermp run` passes it explicitly);
+ * without it, the default is `resources` beside the working directory.
  */
-export function resourcesDirFrom(bundleDir: string): string {
-  return dirname(bundleDir);
+export function resourcesDirFrom(argv: readonly string[], cwd: string): string {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) continue;
+    if (arg.startsWith('-rdir=')) return resolve(cwd, arg.slice('-rdir='.length));
+    if (arg === '-rdir' || arg === '--rdir') {
+      const next = argv[index + 1];
+      if (next !== undefined) return resolve(cwd, next);
+    }
+  }
+  return resolve(cwd, 'resources');
 }
 
 /** Plan the watch set for one resource. Never throws. */

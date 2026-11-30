@@ -56,7 +56,7 @@ function currentName(): string {
 }
 
 function start(): void {
-  const resourcesDir = resourcesDirFrom(__dirname);
+  const resourcesDir = resourcesDirFrom(process.argv.slice(2), process.cwd());
   if (!existsSync(resourcesDir)) {
     log(`resources directory not found at ${resourcesDir}; staying inert`);
     return;
