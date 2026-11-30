@@ -26,7 +26,7 @@
 ## Установка
 
 ```sh
-pnpm exec cybermp add gh:<owner>/<repo>@v1.0.0
+pnpm exec cybermp add gh:<owner>/<repo>@v0.1.0
 ```
 
 `<owner>/<repo>` — этот репозиторий на GitHub. Аддон поставляется готовым
@@ -133,14 +133,6 @@ pnpm run build && pnpm dev
    `package.json`, `resource.toml` и `server.js` в корне архива и создаёт
    черновик релиза.
 4. Опубликовать черновик.
-
-## Переход со старых версий
-
-Имя ресурса не изменилось (`hotreload`), поэтому запись в `server.toml`
-остаётся прежней. Что изменилось: серверный скрипт переехал с
-`server/dist/index.js` на `server.js`, а архив теперь содержит маркер
-`package.json`. Ставьте через `cybermp add`, а не копированием файлов, — тогда
-lock-файл зафиксирует целостность архива.
 
 ## Лицензия
 

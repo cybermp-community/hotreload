@@ -7,10 +7,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const script = join(dirname(fileURLToPath(import.meta.url)), 'check-version.mjs');
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const script = join(root, 'scripts', 'check-version.mjs');
+const version = JSON.parse(
+  readFileSync(join(root, 'addons', 'hotreload', 'package.json'), 'utf8'),
+).version;
+const [major, minor, patch] = version.split('.');
+const mismatch = `v${major}.${minor}.${Number(patch) + 1}`;
 
 function run(env) {
   const base = { ...process.env };
@@ -25,7 +32,7 @@ function run(env) {
 test('passes without a tag', () => {
   const result = run({});
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /1\.0\.0 ok/);
+  assert.match(result.stdout, new RegExp(`${version.replaceAll('.', '\\.')} ok`));
 });
 
 test('passes on a branch dispatch, where the ref is a branch', () => {
@@ -34,13 +41,13 @@ test('passes on a branch dispatch, where the ref is a branch', () => {
 });
 
 test('passes on the matching tag', () => {
-  const result = run({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v1.0.0' });
+  const result = run({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: `v${version}` });
   assert.equal(result.status, 0, result.stderr);
 });
 
 test('fails on a mismatched tag', () => {
-  const result = run({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v1.0.1' });
+  const result = run({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: mismatch });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /v1\.0\.1/);
-  assert.match(result.stderr, /1\.0\.0/);
+  assert.match(result.stderr, new RegExp(mismatch.replaceAll('.', '\\.')));
+  assert.match(result.stderr, new RegExp(version.replaceAll('.', '\\.')));
 });

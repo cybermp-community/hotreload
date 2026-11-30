@@ -26,7 +26,7 @@ the resource registers nothing.
 ## Install
 
 ```sh
-pnpm exec cybermp add gh:<owner>/<repo>@v1.0.0
+pnpm exec cybermp add gh:<owner>/<repo>@v0.1.0
 ```
 
 `<owner>/<repo>` is this repository on GitHub. The addon is delivered as a
@@ -131,14 +131,6 @@ The addon version lives in `addons/hotreload/package.json` and in
    `resource.toml` and `server.js` at the archive root, and creates a draft
    release.
 4. Publish the draft.
-
-## Upgrading from the old releases
-
-The resource name is unchanged (`hotreload`), so `server.toml` keeps its entry.
-What changed: the server script moved from `server/dist/index.js` to `server.js`,
-and the archive now carries a `package.json` marker. Install through
-`cybermp add` instead of copying files, so the lock file records the archive
-integrity.
 
 ## License
 
