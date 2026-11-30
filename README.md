@@ -2,12 +2,12 @@
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.ru.md">Русский</a></p>
 
-A server resource that restarts other resources when their files change, and
-tells them the restart was a hot reload so they can keep player state instead of
-respawning everyone.
+An addon for developing CyberMP resources: save a script, and the running server
+reloads that resource right away. It also tells the resource that the reload was
+a hot one, so it can keep player state instead of respawning everyone.
 
 It only acts in development: with `NODE_ENV` set to anything but `development`
-the resource registers nothing.
+the addon registers nothing.
 
 ## What it does
 
@@ -18,7 +18,7 @@ the resource registers nothing.
 - One restart per change: changes that arrive while a restart is running are
   ignored, and a restart that fails does not leave the resource stuck.
 - Load order does not matter. A resource that started before the addon is picked
-  up by a boot sweep, so `cybermp add` can place the addon anywhere.
+  up by a boot sweep, so the addon can sit anywhere in `server.toml`.
 - Inside a container (`IS_DOCKER=true`, as the project template's compose file
   sets) watchers switch to polling, because inotify events do not cross a bind
   mount reliably.
@@ -26,11 +26,12 @@ the resource registers nothing.
 ## Install
 
 ```sh
-pnpm exec cybermp add gh:<owner>/<repo>@v0.1.0
+<pm> exec cybermp add @cybermp-community/hotreload
 ```
 
-`<owner>/<repo>` is this repository on GitHub. The addon is delivered as a
-prebuilt release archive, so nothing is built inside your project.
+Use the command your project's package manager provides: `pnpm exec`,
+`npm exec`, `yarn`, `bun x`. The addon is installed as a prebuilt package, so
+nothing is built inside your project.
 
 ## Soft reload
 
@@ -84,16 +85,6 @@ mp.events.on('resourceStop', () => {
 });
 ```
 
-If the server build provides `mp.exports` for server resources, the addon also
-registers `mp.exports.hotreload.wasHotRestart(name)` and
-`mp.exports.hotreload.reloadInfo(name)`, which answer with the same logic. The
-meta key is the supported contract; the exports are a convenience and are not
-declared by `@cybermp/server-types`, so treat them as optional:
-
-```ts
-const viaExports = mp.exports?.hotreload?.wasHotRestart?.(me);
-```
-
 ## Development
 
 ```sh
@@ -116,22 +107,8 @@ pnpm run build && pnpm dev
 # in another terminal, after editing resources/soft-reload-probe/server.js:
 #   [probe] flush 1
 #   [probe] hot 1
-#   [probe] wrapper true
 ```
-
-## Release
-
-The addon version lives in `addons/hotreload/package.json` and in
-`addons/hotreload/resource.toml`; the tag must be `v<version>`.
-
-1. Bump both versions in one commit.
-2. `node scripts/check-version.mjs` — confirms the two files agree.
-3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The release workflow
-   runs the tests, packs the addon, builds `hotreload.zip` with `package.json`,
-   `resource.toml` and `server.js` at the archive root, and creates a draft
-   release.
-4. Publish the draft.
 
 ## License
 
-No license is declared for this repository.
+MIT. See [LICENSE](./LICENSE).
