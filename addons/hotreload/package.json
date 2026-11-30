@@ -4,6 +4,10 @@
   "private": true,
   "description": "Restarts CyberMP resources when their files change (development only).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cybermp-community/hotreload.git"
+  },
   "type": "module",
   "cybermp": {
     "resource": "hotreload",
