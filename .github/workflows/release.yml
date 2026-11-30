@@ -1,26 +1,63 @@
 name: Release
 
+# Publishing is a deliberate, manual act: run this workflow from the commit to
+# release and give it the version. `scripts/release.mjs` does the work — it bumps
+# the addon and its manifest, runs the gates (types, tests, typecheck, check),
+# packs, uploads to npm and, with `--push`, commits and tags `v<version>`; this
+# workflow supplies the toolchain, the OIDC credential and the release archive.
+#
+# No npm token is stored: `id-token: write` lets `npm publish` exchange a GitHub
+# OIDC token for a short-lived credential, provided a trusted publisher is
+# configured on npmjs.com for the package (repository
+# `cybermp-community/hotreload`, workflow `release.yml`). The publisher is
+# configured without "Allow npm publish", so only staging is permitted: the
+# default mode uploads to the registry's staging area and a maintainer approves
+# the version. A release that should go straight to the registry needs that
+# checkbox and `mode: publish`.
 on:
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (no leading v), e.g. 0.1.1
+        required: true
+        type: string
+      tag:
+        description: npm dist-tag to publish under
+        required: false
+        default: latest
+        type: string
+      mode:
+        description: stage leaves the upload for manual approval; publish needs "Allow npm publish"
+        required: false
+        default: stage
+        type: choice
+        options:
+          - stage
+          - publish
+
+permissions:
+  # The script commits the bump and pushes the tag.
+  contents: write
+  # The OIDC token the npm CLI trades for a registry credential. Without it the
+  # upload has no way to authenticate, since no token is stored.
+  id-token: write
+
+# One release at a time: two runs would race on the bump commit and the tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
+    name: release ${{ inputs.version }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      # `npm publish` exchanges a GitHub OIDC token for a short-lived registry
-      # credential when a trusted publisher is configured on npmjs.com for this
-      # package (repository `cybermp-community/hotreload`, workflow
-      # `release.yml`). Nothing is stored, and the publish ships a provenance
-      # attestation.
-      id-token: write
-
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The script commits and pushes the bump; `--push` needs the history.
+          fetch-depth: 0
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -38,29 +75,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Declarations are committed, so `pack` needs no compiler; regenerating
-      # here, and refusing a dirty tree, keeps the published types in step with
-      # the shared realm instead of shipping stale ones.
-      - name: Regenerate the published types
-        run: pnpm run types:build
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Check generated types are current
-        run: git diff --exit-code -- addons/hotreload/types/generated
-
-      - name: Check the release version
-        run: node scripts/check-version.mjs
-
-      - name: Test
-        run: pnpm test
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Check the project
-        run: pnpm run check
-
-      - name: Pack the addon
-        run: pnpm run pack
+      - name: Release
+        run: |
+          node scripts/release.mjs "${{ inputs.version }}" \
+            --tag="${{ inputs.tag }}" --mode="${{ inputs.mode }}" --push
 
       # The release installer requires package.json, resource.toml and the
       # scripts at the archive root, so the archive is built from the packed
@@ -70,44 +93,11 @@ jobs:
           cd .cybermp/pack/hotreload
           zip -r "$GITHUB_WORKSPACE/hotreload.zip" . -x '.cybermp-pack.json'
 
-      # npm's trusted publisher is configured without `Allow npm publish`, so CI
-      # may only *stage*: the upload lands in the registry's staging area and a
-      # maintainer approves it, which keeps a compromised workflow or a pushed
-      # tag from putting a version in front of users on its own. No token is
-      # stored either — `id-token: write` lets the CLI mint a credential from the
-      # job's OIDC token, and `--provenance` attaches the attestation.
-      # The version is not passed: it is the `version` in the packed package.json,
-      # which the gate above already checked against the tag. A version can never
-      # be unpublished, so one already on the registry is skipped.
-      - name: Stage the npm release
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          cd .cybermp/pack/hotreload
-          name=$(node -p "require('./package.json').name")
-          version=$(node -p "require('./package.json').version")
-          if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "$name@$version is already published; nothing to stage" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          npm stage publish --access public --provenance --ignore-scripts \
-            --registry https://registry.npmjs.org | tee stage-output.txt
-          {
-            echo "### Staged $name@$version"
-            echo
-            echo 'A staged version is not installable yet. Approve it with'
-            echo '`npm stage approve <stage-id>` (or in the npm web UI) to publish it.'
-            echo
-            echo '```'
-            cat stage-output.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Create the release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          tag_name: v${{ inputs.version }}
+          name: Release v${{ inputs.version }}
           draft: true
           files: hotreload.zip
         env:
