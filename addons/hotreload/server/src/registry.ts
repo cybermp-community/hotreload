@@ -1,0 +1,152 @@
+/**
+ * Watcher ownership and the restart guard.
+ *
+ * One watcher per resource, keyed by the server's resource name: `ensure` is the
+ * only way a watcher is created (so the start event and the boot sweep cannot
+ * double-watch a resource), and `stop`/`stopAll` are the only ways it goes away.
+ *
+ * The guard is what keeps a save from turning into a restart storm: a change
+ * marks the resource in flight and every further change is ignored until the
+ * server reports the resource started again. The mark is cleared on stop as
+ * well as on start, so a restart that never completes (or an API that throws)
+ * cannot wedge the resource forever.
+ *
+ * Chokidar is injected, so the tests drive the state machine without touching a
+ * filesystem.
+ */
+import chokidar from 'chokidar';
+
+/** Options handed to chokidar; one pure function decides them. */
+export interface WatchOptions {
+  ignoreInitial: true;
+  awaitWriteFinish: { stabilityThreshold: number; pollInterval: number };
+  usePolling?: boolean;
+  interval?: number;
+  binaryInterval?: number;
+}
+
+/**
+ * Chokidar options for one watcher.
+ *
+ * A resource inside a container does not receive inotify events across a bind
+ * mount reliably, so `IS_DOCKER=true` — the variable the template's compose
+ * file sets on the server service — switches to polling. The environment is the
+ * only signal: the compose stack already declares the intent, and a container
+ * that does not set it can set it.
+ */
+export function watchOptions(env: Record<string, string | undefined>): WatchOptions {
+  const base: WatchOptions = {
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
+  };
+  if (env.IS_DOCKER !== 'true') return base;
+  return { ...base, usePolling: true, interval: 200, binaryInterval: 500 };
+}
+
+/** The subset of a chokidar watcher the registry needs. */
+export interface Watcher {
+  close(): Promise<void> | void;
+}
+
+/** Creates a watcher; injected so tests can observe wiring. */
+export type WatcherFactory = (
+  files: string[],
+  options: WatchOptions,
+  onChange: (file: string) => void,
+) => Watcher;
+
+/** Collaborators of {@link WatcherRegistry}. */
+export interface RegistryDeps {
+  createWatcher: WatcherFactory;
+  restart: (name: string) => void;
+  log: (message: string) => void;
+}
+
+/** The default factory: a real chokidar watcher over the given files. */
+export const chokidarFactory: WatcherFactory = (files, options, onChange) => {
+  const watcher = chokidar.watch(files, options);
+  watcher.on('change', onChange);
+  return { close: () => watcher.close() };
+};
+
+/** Watchers keyed by resource name, plus the in-flight restart marks. */
+export class WatcherRegistry {
+  private readonly watchers = new Map<string, Watcher>();
+  private readonly inFlight = new Set<string>();
+
+  constructor(private readonly deps: RegistryDeps) {}
+
+  /** Start watching `name`, unless it is already watched. */
+  ensure(name: string, files: string[]): void {
+    if (this.watchers.has(name)) return;
+    const watcher = this.deps.createWatcher(files, watchOptions(process.env), (file) =>
+      this.handleChange(name, file),
+    );
+    this.watchers.set(name, watcher);
+    this.deps.log(`watching ${name} (${files.length} files)`);
+  }
+
+  /** Close and forget the watcher of `name`, if any. */
+  stop(name: string): void {
+    const watcher = this.watchers.get(name);
+    this.watchers.delete(name);
+    this.inFlight.delete(name);
+    if (watcher === undefined) return;
+    try {
+      const closing = watcher.close();
+      if (closing !== undefined && typeof closing.catch === 'function') {
+        closing.catch((error: unknown) =>
+          this.deps.log(`closing watcher for ${name} failed: ${describe(error)}`),
+        );
+      }
+    } catch (error) {
+      this.deps.log(`closing watcher for ${name} failed: ${describe(error)}`);
+    }
+  }
+
+  /** Close every watcher; used when the addon itself stops. */
+  stopAll(): void {
+    for (const name of [...this.watchers.keys()]) this.stop(name);
+  }
+
+  /** One file change: restart once, ignore changes while a restart is running. */
+  handleChange(name: string, file: string): void {
+    if (this.inFlight.has(name)) {
+      this.deps.log(`change in ${name} ignored: restart already in flight`);
+      return;
+    }
+    this.inFlight.add(name);
+    this.deps.log(`change in ${name} (${file}); restarting`);
+    try {
+      this.deps.restart(name);
+    } catch (error) {
+      this.inFlight.delete(name);
+      this.deps.log(`restart of ${name} failed: ${describe(error)}`);
+    }
+  }
+
+  /** Whether a restart for `name` is waiting to complete. */
+  isInFlight(name: string): boolean {
+    return this.inFlight.has(name);
+  }
+
+  /** The server finished starting `name`. */
+  noteStarted(name: string): void {
+    this.inFlight.delete(name);
+  }
+
+  /** The server stopped `name`, whatever the reason. */
+  noteStopped(name: string): void {
+    this.inFlight.delete(name);
+  }
+
+  /** Number of live watchers. */
+  get size(): number {
+    return this.watchers.size;
+  }
+}
+
+/** A human-readable message for anything thrown. */
+export function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
