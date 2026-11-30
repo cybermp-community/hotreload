@@ -1,75 +1,145 @@
-<h1 align="center">cybermp-hotreload</h1>
-
-<p align="center">A CyberMP project scaffolded by <code>cybermp init</code>.</p>
+# CyberMP hotreload
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.ru.md">Русский</a></p>
 
-## Quick start
+A server resource that restarts other resources when their files change, and
+tells them the restart was a hot reload so they can keep player state instead of
+respawning everyone.
 
-Requires Node.js `>=22.13.0 <23 || >=23.5.0`. If you skipped dependency installation during setup, run:
+It only acts in development: with `NODE_ENV` set to anything but `development`
+the resource registers nothing.
+
+## What it does
+
+- A resource opts in by setting `hotreload = true` in its own `resource.toml`.
+- The addon watches the files that manifest names — `client_script`,
+  `server_script`, `shared_script` — and restarts the resource through
+  `mp.resources.restart(name)` when one of them changes.
+- One restart per change: changes that arrive while a restart is running are
+  ignored, and a restart that fails does not leave the resource stuck.
+- Load order does not matter. A resource that started before the addon is picked
+  up by a boot sweep, so `cybermp add` can place the addon anywhere.
+- Inside a container (`IS_DOCKER=true`, as the project template's compose file
+  sets) watchers switch to polling, because inotify events do not cross a bind
+  mount reliably.
+
+## Install
+
+```sh
+pnpm exec cybermp add gh:<owner>/<repo>@v1.0.0
+```
+
+`<owner>/<repo>` is this repository on GitHub. The addon is delivered as a
+prebuilt release archive, so nothing is built inside your project.
+
+## Soft reload
+
+A restart is a stop and a start: the resource's own initialization runs again.
+Without help, that usually means players are treated as new connections and get
+respawned. The addon cannot change how the server restarts a resource, but it
+records the reload so the resource can tell a hot restart from a cold boot.
+
+The state lives in server-global meta under the key `hotreload`, owned by the
+server and therefore still readable after the resource restarts:
+
+```ts
+interface HotreloadState {
+  v: 1;
+  windowMs: number;                                    // 10_000
+  pending: Record<string, { seq: number; at: number }>; // restart issued
+  last: Record<string, { seq: number; at: number }>;    // restart finished
+}
+```
+
+Read it in your resource:
+
+```ts
+const me = mp.resources.getCurrentName();
+const state = mp.meta.getGlobalMeta<HotreloadState>('hotreload');
+const entry = state?.v === 1 ? (state.pending[me] ?? state.last[me]) : undefined;
+const isHotReload = entry !== undefined && Date.now() - entry.at < state.windowMs;
+```
+
+- `pending[me]` is written before the addon calls `restart`, so your
+  `resourceStop` handler can see it and flush state.
+- After the restart `anyServerResourceStart` moves the entry to `last[me]` with
+  the same `seq`, so your initialization can see it too, whichever runs first.
+- Check the timestamp. An entry older than `windowMs` is not a reload.
+
+A minimal soft-reload recipe:
+
+```ts
+const me = mp.resources.getCurrentName();
+const hot = isHotReload(me);          // helper above
+
+if (hot) {
+  for (const player of mp.players.toArray()) restorePlayer(player); // no respawn
+} else {
+  // first start of the server: normal initialization
+}
+
+mp.events.on('resourceStop', () => {
+  if (!isHotReload(me)) return;
+  for (const player of mp.players.toArray()) savePlayer(player);
+});
+```
+
+If the server build provides `mp.exports` for server resources, the addon also
+registers `mp.exports.hotreload.wasHotRestart(name)` and
+`mp.exports.hotreload.reloadInfo(name)`, which answer with the same logic. The
+meta key is the supported contract; the exports are a convenience and are not
+declared by `@cybermp/server-types`, so treat them as optional:
+
+```ts
+const viaExports = mp.exports?.hotreload?.wasHotRestart?.(me);
+```
+
+## Development
 
 ```sh
 pnpm install
+pnpm test          # unit tests of the manifest, registry and protocol modules
+pnpm typecheck
+pnpm run check     # addon contract and server.toml order
+pnpm run build     # writes resources/hotreload
+pnpm download      # fetch the CyberMP server binaries
+pnpm dev           # NODE_ENV=development, the only mode where the addon acts
 ```
 
-Download the server, build the resources, then start the server from this project:
+The repository also contains `addons/soft-reload-probe`, a development addon that
+logs `flush` on its own stop and `hot`/`cold` on boot. It is disabled by default;
+remove it from `addons.disabled` in `cybermp.config.json`, rebuild, and edit its
+built script to watch the protocol work:
 
 ```sh
-pnpm run download
-pnpm run build
-pnpm run dev
+pnpm run build && pnpm dev
+# in another terminal, after editing resources/soft-reload-probe/server.js:
+#   [probe] flush 1
+#   [probe] hot 1
+#   [probe] wrapper true
 ```
 
-Use `pnpm run prod` to set `NODE_ENV=production`.
+## Release
 
-## Where to work
+The addon version lives in `addons/hotreload/package.json` and in
+`addons/hotreload/resource.toml`; the tag must be `v<version>`.
 
-| Path | What to edit |
-| --- | --- |
-| `cybermp.config.json` | Addon discovery, build directories, and REDscript settings. |
-| `server.toml` | Server settings, including `[core]` and `[core.overrides]`. The build updates only `resources`. |
-| `addons/gamemode/package.json` | The example addon's `cybermp` marker: resource name and build entries. |
-| `addons/gamemode/resource.toml` | Scripts, assets, and the CEF page when enabled. |
-| `addons/gamemode/client` / `addons/gamemode/server` | Client and server TypeScript, with separate dependencies and types. The server package includes `@types/node`. |
-| `addons/gamemode/shared` | TypeScript shared by client and server, imported by package name. |
-| `addons/gamemode/browser` | Optional CEF page. Vite builds `dist/`, which the builder copies into the resource. |
+1. Bump both versions in one commit.
+2. `node scripts/check-version.mjs` — confirms the two files agree.
+3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The release workflow
+   runs the tests, packs the addon, builds `hotreload.zip` with `package.json`,
+   `resource.toml` and `server.js` at the archive root, and creates a draft
+   release.
+4. Publish the draft.
 
-`cybermp create addon <name>` scaffolds another local addon. The default `addons/*` glob discovers local addons. Each realm is its own workspace package (`pnpm-workspace.yaml` for pnpm, root `package.json#workspaces` for npm, yarn and bun). Client and server use `workspace:*` for the shared dependency with pnpm and bun, and `*` with npm and yarn.
+## Upgrading from the old releases
 
-If `check` or `build` reports `layout.legacy`, move the old source addon aside, scaffold it again and move its sources into the realm packages. Each realm needs a named `package.json`; client and server entries must stay inside their realms, and `shared/package.json` must point `main` and `types` at a `.ts` entry there. Prebuilt addons are exempt.
+The resource name is unchanged (`hotreload`), so `server.toml` keeps its entry.
+What changed: the server script moved from `server/dist/index.js` to `server.js`,
+and the archive now carries a `package.json` marker. Install through
+`cybermp add` instead of copying files, so the lock file records the archive
+integrity.
 
-## Browser page
+## License
 
-On a fresh project, `cybermp init` defaults to `html` (plain TypeScript). Use `--browser=<flavor>` to choose `html`, `react`, `vue` or `svelte`, or `--no-browser` to omit the page. Use `cybermp create addon <name> --browser=<flavor>` to give another addon a page.
-
-On `init --force`, project files at scaffold paths can be overwritten. Browser files are handled separately: the scaffold uses its ownership inventory to refresh or remove only unchanged files it generated. Other files stay in place; a flavor switch stops if it would overwrite one. If the browser has no inventory, existing browser files are kept and reported. If you omit the browser option, `init` keeps the existing recognized choice.
-
-The example compiles `assets/reds/TestReds.reds` into `final_redscripts` with the default settings. After the server replies to the client greeting, the client calls `mp.game.TestReds.Hello()` if available and sends the text to the CEF page when enabled. `cybermp build --no-browser` skips the page build but still bundles the client and server scripts.
-
-## Commands
-
-| Command | What it does |
-| --- | --- |
-| `pnpm run dev` | `cybermp run`: start the server against this project. |
-| `pnpm run prod` | `cybermp run --prod`: the same, with `NODE_ENV=production`. |
-| `pnpm run build` | Build every addon, materialize the resources, rewrite `server.toml`. |
-| `pnpm run check` | Validate the project: addon manifests and the `server.toml` order. |
-| `pnpm run download` | Fetch the server binaries into `.cybermp/mp`. |
-| `pnpm run lint` | Run Biome if it was enabled during setup. |
-| `pnpm run typecheck` | Typecheck every realm package recursively, in the manager's own form. |
-| `cybermp create addon <name>` | Scaffold another local addon. |
-
-`cybermp` lives in `node_modules/.bin`; if it is not on your `PATH`, run it
-through the package manager (`pnpm exec cybermp`, `npm exec cybermp`,
-`yarn cybermp`, `bun x cybermp`).
-
-The type packages each realm's `mp` global comes from are pinned by
-`cybermp init`: the official `@cybermp/*` packages by default. Pass
-`--types=community` to pin the community set instead (it refuses a realm the
-typecheck gate has blocked until that package compiles), and bump the pins
-together with the CLI so the whole project compiles against one API version.
-
-`biome.json` ignores the generated and runtime directories (`resources`,
-`.cybermp`, `dist`, `logs`, `crashdumps`, `cache`, `mp`) explicitly. Biome
-cannot read `cybermp.config.json`, so a project that sets a custom
-`resourcesDir` must add it to `files.includes` itself.
+No license is declared for this repository.

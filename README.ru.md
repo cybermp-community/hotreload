@@ -1,66 +1,147 @@
-<h1 align="center">cybermp-hotreload</h1>
-
-<p align="center">Проект CyberMP, созданный командой <code>cybermp init</code>.</p>
+# CyberMP hotreload
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.ru.md">Русский</a></p>
 
-## Быстрый старт
+Серверный ресурс, который перезапускает другие ресурсы при изменении их файлов
+и сообщает им, что перезапуск был горячим, — чтобы те сохранили состояние игроков
+вместо повторного спавна.
 
-Нужен Node.js `>=22.13.0 <23 || >=23.5.0`. Если при создании проекта вы пропустили установку зависимостей, выполните:
+Работает только в разработке: если `NODE_ENV` не равен `development`, ресурс
+ничего не регистрирует.
+
+## Что делает
+
+- Ресурс подключается, выставив `hotreload = true` в своём `resource.toml`.
+- Аддон наблюдает за файлами, которые называет манифест: `client_script`,
+  `server_script`, `shared_script`. При изменении вызывается
+  `mp.resources.restart(name)`.
+- Один перезапуск на изменение: события, пришедшие во время перезапуска,
+  игнорируются, а неудачный перезапуск не оставляет ресурс заблокированным.
+- Порядок загрузки не важен. Ресурсы, стартовавшие до аддона, подхватываются
+  обходом при загрузке, поэтому `cybermp add` может поставить аддон в любое место.
+- В контейнере (`IS_DOCKER=true`, как выставляет compose-файл шаблона проекта)
+  наблюдатели переключаются на polling: события inotify через bind mount
+  проходят ненадёжно.
+
+## Установка
+
+```sh
+pnpm exec cybermp add gh:<owner>/<repo>@v1.0.0
+```
+
+`<owner>/<repo>` — этот репозиторий на GitHub. Аддон поставляется готовым
+архивом релиза, поэтому в вашем проекте ничего не собирается.
+
+## Мягкая перезагрузка
+
+Перезапуск — это stop и start: инициализация ресурса выполняется заново. Без
+подсказки это обычно означает, что игроки считаются новыми подключениями и
+получают повторный спавн. Аддон не может изменить то, как сервер перезапускает
+ресурс, но он записывает факт перезагрузки, чтобы ресурс отличил горячий
+перезапуск от холодного старта.
+
+Состояние лежит в глобальной серверной meta под ключом `hotreload`. Владелец
+ключа — сервер, поэтому после перезапуска ресурса значение всё ещё читается:
+
+```ts
+interface HotreloadState {
+  v: 1;
+  windowMs: number;                                    // 10_000
+  pending: Record<string, { seq: number; at: number }>; // перезапуск запущен
+  last: Record<string, { seq: number; at: number }>;    // перезапуск завершён
+}
+```
+
+Чтение в своём ресурсе:
+
+```ts
+const me = mp.resources.getCurrentName();
+const state = mp.meta.getGlobalMeta<HotreloadState>('hotreload');
+const entry = state?.v === 1 ? (state.pending[me] ?? state.last[me]) : undefined;
+const isHotReload = entry !== undefined && Date.now() - entry.at < state.windowMs;
+```
+
+- `pending[me]` пишется до вызова `restart`, поэтому обработчик `resourceStop`
+  вашего ресурса успевает увидеть запись и сохранить состояние.
+- После перезапуска `anyServerResourceStart` переносит запись в `last[me]` с тем
+  же `seq`, так что инициализация тоже её видит — независимо от того, что
+  выполнилось раньше.
+- Проверяйте время. Запись старше `windowMs` перезагрузкой не считается.
+
+Минимальный рецепт мягкой перезагрузки:
+
+```ts
+const me = mp.resources.getCurrentName();
+const hot = isHotReload(me);          // хелпер выше
+
+if (hot) {
+  for (const player of mp.players.toArray()) restorePlayer(player); // без спавна
+} else {
+  // первый запуск сервера: обычная инициализация
+}
+
+mp.events.on('resourceStop', () => {
+  if (!isHotReload(me)) return;
+  for (const player of mp.players.toArray()) savePlayer(player);
+});
+```
+
+Если сборка сервера предоставляет `mp.exports` для серверных ресурсов, аддон
+дополнительно регистрирует `mp.exports.hotreload.wasHotRestart(name)` и
+`mp.exports.hotreload.reloadInfo(name)` с той же логикой. Поддерживаемый
+контракт — ключ meta; экспорты — удобство, и в `@cybermp/server-types` они не
+объявлены, поэтому считать их опциональными:
+
+```ts
+const viaExports = mp.exports?.hotreload?.wasHotRestart?.(me);
+```
+
+## Разработка
 
 ```sh
 pnpm install
+pnpm test          # юнит-тесты модулей manifest, registry и protocol
+pnpm typecheck
+pnpm run check     # контракт аддона и порядок в server.toml
+pnpm run build     # пишет resources/hotreload
+pnpm download      # скачать серверные бинарники CyberMP
+pnpm dev           # NODE_ENV=development — единственный режим, где аддон работает
 ```
 
-Скачайте сервер, соберите ресурсы и запустите сервер из каталога проекта:
+В репозитории есть `addons/soft-reload-probe` — отладочный аддон, который пишет
+`flush` на своём stop и `hot`/`cold` при загрузке. Он выключен: уберите его из
+`addons.disabled` в `cybermp.config.json`, пересоберите проект и измените его
+собранный скрипт, чтобы увидеть протокол в работе:
 
 ```sh
-pnpm run download
-pnpm run build
-pnpm run dev
+pnpm run build && pnpm dev
+# в другом терминале, после правки resources/soft-reload-probe/server.js:
+#   [probe] flush 1
+#   [probe] hot 1
+#   [probe] wrapper true
 ```
 
-Команда `pnpm run prod` запускает сервер с `NODE_ENV=production`.
+## Релиз
 
-## Где что менять
+Версия аддона живёт в `addons/hotreload/package.json` и в
+`addons/hotreload/resource.toml`; тег должен быть `v<версия>`.
 
-| Путь | Что здесь находится |
-| --- | --- |
-| `cybermp.config.json` | Настройки поиска аддонов, каталогов сборки и REDscript. |
-| `server.toml` | Настройки сервера, в том числе `[core]` и `[core.overrides]`. Сборка обновляет только `resources`. |
-| `addons/gamemode/package.json` | Секция `cybermp` демонстрационного аддона: имя ресурса и точки входа для сборки. |
-| `addons/gamemode/resource.toml` | Скрипты, файлы ресурсов и CEF-страница, если она включена. |
-| `addons/gamemode/client` / `addons/gamemode/server` | Клиентский и серверный TypeScript с раздельными зависимостями и типами. У серверного пакета есть `@types/node`. |
-| `addons/gamemode/shared` | Общий код клиента и сервера. Обе стороны импортируют его по имени пакета. |
-| `addons/gamemode/browser` | Необязательная CEF-страница. Vite собирает её в `dist/`, откуда сборщик копирует её в ресурс. |
+1. Поднять обе версии одним коммитом.
+2. `node scripts/check-version.mjs` — проверяет, что файлы согласованы.
+3. Поставить тег и запушить: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+   Workflow прогоняет тесты, собирает аддон, формирует `hotreload.zip` с
+   `package.json`, `resource.toml` и `server.js` в корне архива и создаёт
+   черновик релиза.
+4. Опубликовать черновик.
 
-Чтобы создать ещё один локальный аддон, выполните `cybermp create addon <name>`. По умолчанию сборщик ищет аддоны по шаблону `addons/*`. У каждой среды свой пакет в workspace (`pnpm-workspace.yaml` для pnpm, корневой `package.json#workspaces` для npm, yarn и bun). Клиент и сервер указывают зависимость от общего пакета как `workspace:*` для pnpm и bun, как `*` для npm и yarn.
+## Переход со старых версий
 
-Если `check` или `build` выдаёт `layout.legacy`, уберите старый аддон из каталога, создайте его заново и перенесите исходники в пакеты нужных сред. Каждой среде нужен `package.json` с именем. Точки входа клиента и сервера должны лежать внутри своих пакетов, а `main` и `types` в `shared/package.json` должны указывать на файл `.ts` внутри этого пакета. К готовым аддонам эти требования не относятся.
+Имя ресурса не изменилось (`hotreload`), поэтому запись в `server.toml`
+остаётся прежней. Что изменилось: серверный скрипт переехал с
+`server/dist/index.js` на `server.js`, а архив теперь содержит маркер
+`package.json`. Ставьте через `cybermp add`, а не копированием файлов, — тогда
+lock-файл зафиксирует целостность архива.
 
-## CEF-страница
+## Лицензия
 
-Для нового проекта `cybermp init` по умолчанию выбирает `html` (TypeScript без фреймворка). Флаг `--browser=<flavor>` позволяет выбрать `html`, `react`, `vue` или `svelte`; `--no-browser` отключает страницу. Для нового аддона используйте `cybermp create addon <name> --browser=<flavor>`.
-
-Команда `init --force` может перезаписать файлы проекта по путям шаблона. С файлами страницы она работает отдельно: по служебному списку определяет, какие файлы создала сама, и заменяет или удаляет только те, которые с тех пор не менялись. Остальные файлы сохраняются. Если смена варианта требует перезаписать такой файл, команда останавливается. Если списка нет, команда оставляет существующие файлы страницы на месте и сообщает о них. Без флага выбора страницы `init` сохраняет распознанный вариант.
-
-При стандартных настройках сборка компилирует `assets/reds/TestReds.reds` в `final_redscripts`. Получив ответ сервера на приветствие, клиент вызывает `mp.game.TestReds.Hello()`, если функция доступна, и отправляет текст на CEF-страницу, если она включена. Команда `cybermp build --no-browser` пропускает сборку страницы, но собирает клиентские и серверные скрипты.
-
-## Команды
-
-| Команда | Что делает |
-| --- | --- |
-| `pnpm run dev` | Запускает сервер для текущего проекта через `cybermp run`. |
-| `pnpm run prod` | Запускает его через `cybermp run --prod` с `NODE_ENV=production`. |
-| `pnpm run build` | Собирает аддоны, копирует файлы ресурсов в выходной каталог и обновляет `server.toml`. |
-| `pnpm run check` | Проверяет манифесты аддонов и порядок ресурсов в `server.toml`. |
-| `pnpm run download` | Скачивает файлы сервера в `.cybermp/mp`. |
-| `pnpm run lint` | Запускает Biome, если вы включили его при создании проекта. |
-| `pnpm run typecheck` | Проверяет типы во всех пакетах сред через менеджер пакетов проекта. |
-| `cybermp create addon <name>` | Создаёт локальный аддон из шаблона. |
-
-Если `node_modules/.bin` не входит в `PATH`, вызывайте `cybermp` через менеджер пакетов: `pnpm exec cybermp`, `npm exec cybermp`, `yarn cybermp`, `bun x cybermp`.
-
-`cybermp init` задаёт версии пакетов типов для глобальной переменной `mp`. По умолчанию это официальные пакеты `@cybermp/*`. Флаг `--types=community` выбирает набор сообщества. Если пакет для среды не прошёл проверку типов, команда его не подставит. Обновляйте версии типов вместе с CLI, чтобы пакеты проекта использовали одну версию API.
-
-`biome.json` исключает из проверки `resources`, `.cybermp`, `dist`, `logs`, `crashdumps`, `cache` и `mp`. Biome не читает `cybermp.config.json`. Если вы изменили `resourcesDir`, добавьте новый путь в исключения `files.includes`.
+Лицензия в этом репозитории не задана.
