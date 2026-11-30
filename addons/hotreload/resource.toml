@@ -4,4 +4,4 @@ server_script = ["./server.js"]
 
 author = "cybermp-community"
 description = "Server resource hotreload (development only)"
-version = "0.1.0"
+version = "0.1.1"
