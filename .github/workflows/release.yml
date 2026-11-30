@@ -70,27 +70,37 @@ jobs:
           cd .cybermp/pack/hotreload
           zip -r "$GITHUB_WORKSPACE/hotreload.zip" . -x '.cybermp-pack.json'
 
-      # No stored token and no `npm login`: with `id-token: write` the CLI mints
-      # a credential from the job's OIDC token, and `--provenance` attaches the
-      # attestation that ties the tarball to this commit. The version is not
-      # passed here either — it is the `version` in the packed package.json,
-      # which the gate above already checked against the tag.
-      # A manual dispatch has no tag, so nothing here says which version is being
-      # released: publishing is reserved to a tag, where the gate above proved it.
-      # A version can never be unpublished, so a tag on a version already on the
-      # registry skips the upload and still produces the release archive.
-      - name: Publish to npm
+      # npm's trusted publisher is configured without `Allow npm publish`, so CI
+      # may only *stage*: the upload lands in the registry's staging area and a
+      # maintainer approves it, which keeps a compromised workflow or a pushed
+      # tag from putting a version in front of users on its own. No token is
+      # stored either — `id-token: write` lets the CLI mint a credential from the
+      # job's OIDC token, and `--provenance` attaches the attestation.
+      # The version is not passed: it is the `version` in the packed package.json,
+      # which the gate above already checked against the tag. A version can never
+      # be unpublished, so one already on the registry is skipped.
+      - name: Stage the npm release
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           cd .cybermp/pack/hotreload
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "$name@$version is already published; skipping the upload"
+            echo "$name@$version is already published; nothing to stage" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          npm publish --access public --provenance --ignore-scripts \
-            --registry https://registry.npmjs.org
+          npm stage publish --access public --provenance --ignore-scripts \
+            --registry https://registry.npmjs.org | tee stage-output.txt
+          {
+            echo "### Staged $name@$version"
+            echo
+            echo 'A staged version is not installable yet. Approve it with'
+            echo '`npm stage approve <stage-id>` (or in the npm web UI) to publish it.'
+            echo
+            echo '```'
+            cat stage-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the release
         uses: softprops/action-gh-release@v2
