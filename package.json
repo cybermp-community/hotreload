@@ -16,7 +16,7 @@
     "dev": "cybermp run",
     "prod": "cybermp run --prod",
     "pack": "cybermp pack hotreload",
-    "test": "pnpm -r test && node --test scripts/",
+    "test": "pnpm -r test && node --test scripts/check-version.test.mjs",
     "types:build": "pnpm --filter @cybermp-community/hotreload-shared run types:emit",
     "typecheck": "pnpm -r --if-present run typecheck"
   },
