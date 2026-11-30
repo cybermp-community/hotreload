@@ -9,5 +9,5 @@ allowBuilds:
   esbuild: true
 
 minimumReleaseAgeExclude:
-  - "@cybermp-community/addon@0.4.0"
-  - "@cybermp-community/resource-builder@0.4.0"
+  - "@cybermp-community/addon@0.4.2"
+  - "@cybermp-community/resource-builder@0.4.2"
