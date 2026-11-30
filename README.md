@@ -94,6 +94,9 @@ pnpm download      # fetch the CyberMP server binaries
 pnpm dev           # NODE_ENV=development, the only mode where the addon acts
 ```
 
+`types/generated` is committed, so `pack` needs no compiler; the release workflow
+regenerates it and fails if the result differs from the committed files.
+
 The repository also contains `addons/soft-reload-probe`, a development addon that
 logs `flush` on its own stop and `hot`/`cold` on boot. It is disabled by default;
 remove it from `addons.disabled` in `cybermp.config.json`, rebuild, and edit its

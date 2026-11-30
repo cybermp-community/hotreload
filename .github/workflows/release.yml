@@ -27,6 +27,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Declarations are committed, so `pack` needs no compiler; regenerating
+      # here, and refusing a dirty tree, keeps the published types in step with
+      # the shared realm instead of shipping stale ones.
+      - name: Regenerate the published types
+        run: pnpm run types:build
+
+      - name: Check generated types are current
+        run: git diff --exit-code -- addons/hotreload/types/generated
+
       - name: Check the release version
         run: node scripts/check-version.mjs
 
