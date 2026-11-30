@@ -15,9 +15,9 @@
  * 3. the gates run on the current tree: `types:build` must leave the committed
  *    declarations unchanged, then tests, typecheck and `check`;
  * 4. the version is written into both files and the addon is packed;
- * 5. the package is staged (`--mode=stage`, the default: a maintainer approves
- *    it later) or published (`--mode=publish`, which the npm trusted publisher
- *    only allows with "Allow npm publish" checked);
+ * 5. the package is published (`--mode=publish`, the default: the npm trusted
+ *    publisher allows direct uploads) or staged for a maintainer to approve
+ *    (`--mode=stage`, for a publisher configured without "Allow npm publish");
  * 6. with `--push`, the bump is committed, tagged `v<version>` and pushed.
  *
  * Nothing is committed before the publish succeeds, so a failed upload leaves
@@ -50,9 +50,9 @@ const USAGE = `release: bump, verify, pack and publish one version of the addon
                            [--push] [--dry-run]
 
   --tag=<dist-tag>  npm dist-tag to publish under (default: latest)
-  --mode=stage      Stage the upload for a maintainer to approve (default)
-  --mode=publish    Publish directly; the npm trusted publisher needs
-                    "Allow npm publish" for this to be permitted
+  --mode=publish    Publish directly (default); the npm trusted publisher
+                    needs "Allow npm publish"
+  --mode=stage      Stage the upload for a maintainer to approve instead
   --push            Commit the bump, tag \`v<version>\` and push both
   --dry-run         Check everything, print the plan, write and publish nothing
   -h, --help        Show this help
@@ -126,7 +126,7 @@ export function parseArguments(argv) {
   const options = {
     version: undefined,
     tag: 'latest',
-    mode: 'stage',
+    mode: 'publish',
     push: false,
     dryRun: false,
     help: false,

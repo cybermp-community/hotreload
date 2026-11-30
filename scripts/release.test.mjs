@@ -63,18 +63,18 @@ describe('the manifest rewrites', () => {
 });
 
 describe('parseArguments', () => {
-  it('defaults to staging under latest', () => {
+  it('publishes under latest by default', () => {
     const options = parseArguments(['0.1.1']);
     assert.deepEqual(
       { version: options.version, tag: options.tag, mode: options.mode, push: options.push },
-      { version: '0.1.1', tag: 'latest', mode: 'stage', push: false },
+      { version: '0.1.1', tag: 'latest', mode: 'publish', push: false },
     );
   });
 
   it('takes the tag, the mode and --push', () => {
-    const options = parseArguments(['0.2.0', '--tag=next', '--mode=publish', '--push']);
+    const options = parseArguments(['0.2.0', '--tag=next', '--mode=stage', '--push']);
     assert.equal(options.tag, 'next');
-    assert.equal(options.mode, 'publish');
+    assert.equal(options.mode, 'stage');
     assert.equal(options.push, true);
   });
 

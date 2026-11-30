@@ -7,13 +7,11 @@ name: Release
 # workflow supplies the toolchain, the OIDC credential and the release archive.
 #
 # No npm token is stored: `id-token: write` lets `npm publish` exchange a GitHub
-# OIDC token for a short-lived credential, provided a trusted publisher is
-# configured on npmjs.com for the package (repository
-# `cybermp-community/hotreload`, workflow `release.yml`). The publisher is
-# configured without "Allow npm publish", so only staging is permitted: the
-# default mode uploads to the registry's staging area and a maintainer approves
-# the version. A release that should go straight to the registry needs that
-# checkbox and `mode: publish`.
+# OIDC token for a short-lived credential and attach a provenance attestation,
+# provided a trusted publisher is configured on npmjs.com for the package
+# (repository `cybermp-community/hotreload`, workflow `release.yml`) with
+# "Allow npm publish". A publisher configured without that checkbox can only be
+# driven with `--mode=stage`, which leaves the upload for manual approval.
 on:
   workflow_dispatch:
     inputs:
@@ -26,14 +24,6 @@ on:
         required: false
         default: latest
         type: string
-      mode:
-        description: stage leaves the upload for manual approval; publish needs "Allow npm publish"
-        required: false
-        default: stage
-        type: choice
-        options:
-          - stage
-          - publish
 
 permissions:
   # The script commits the bump and pushes the tag.
@@ -83,7 +73,7 @@ jobs:
       - name: Release
         run: |
           node scripts/release.mjs "${{ inputs.version }}" \
-            --tag="${{ inputs.tag }}" --mode="${{ inputs.mode }}" --push
+            --tag="${{ inputs.tag }}" --push
 
       # The release installer requires package.json, resource.toml and the
       # scripts at the archive root, so the archive is built from the packed
