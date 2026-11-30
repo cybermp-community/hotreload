@@ -26,10 +26,12 @@ hotreload = true
 
 The addon watches the scripts that manifest already names — `client_script`,
 `server_script`, `shared_script` — and restarts the resource through
-`mp.resources.restart(name)` when one of them changes. One restart per change,
-and the addon finds resources that started before it, so its position in
-`server.toml` does not matter. Inside a container (`IS_DOCKER=true`) it falls
-back to polling watchers.
+`mp.resources.restart(name)` when one of them changes. The watched path is the
+resources directory, not the script file, so a `cybermp build` that replaces a
+resource directory reloads the resource too. One restart per change, and the
+addon finds resources that started before it, so its position in `server.toml`
+does not matter. Inside a container (`IS_DOCKER=true`) it falls back to polling
+watchers.
 
 ## Soft reload
 

@@ -14,6 +14,8 @@
  * Chokidar is injected, so the tests drive the state machine without touching a
  * filesystem.
  */
+
+import { isAbsolute, relative, sep } from 'node:path';
 import chokidar from 'chokidar';
 
 /** Options handed to chokidar; one pure function decides them. */
@@ -23,6 +25,25 @@ export interface WatchOptions {
   usePolling?: boolean;
   interval?: number;
   binaryInterval?: number;
+}
+
+/**
+ * How deep below the resources root chokidar must look to see every watched
+ * file.
+ *
+ * `depth` counts directory levels: `resources/hud/server.js` sits one level
+ * below the root, `resources/hud/dist/server.js` two. A path outside the root
+ * cannot be reached from it and contributes nothing, so it never raises the
+ * depth of the resources that can.
+ */
+export function watchDepth(root: string, files: readonly string[]): number {
+  let depth = 0;
+  for (const file of files) {
+    const path = relative(root, file);
+    if (path === '' || path.startsWith('..') || isAbsolute(path)) continue;
+    depth = Math.max(depth, path.split(sep).length - 1);
+  }
+  return depth;
 }
 
 /**
@@ -58,22 +79,40 @@ export interface WatcherHandlers {
 
 /** Creates a watcher; injected so tests can observe wiring. */
 export type WatcherFactory = (
-  files: string[],
+  root: string,
+  files: readonly string[],
   options: WatchOptions,
   handlers: WatcherHandlers,
 ) => Watcher;
 
 /** Collaborators of {@link WatcherRegistry}. */
 export interface RegistryDeps {
+  /** The resources directory the server runs from; never replaced by a build. */
+  resourcesDir: string;
   createWatcher: WatcherFactory;
   restart: (name: string) => void;
   log: (message: string) => void;
 }
 
-/** The default factory: a real chokidar watcher over the given files. */
-export const chokidarFactory: WatcherFactory = (files, options, handlers) => {
-  const watcher = chokidar.watch(files, options);
-  watcher.on('change', handlers.onChange);
+/**
+ * The default factory: chokidar watching the resources root, filtered to the
+ * files the manifest names.
+ *
+ * The root, not the files, is the watched path. `cybermp build` materializes a
+ * resource by deleting its directory and copying a fresh one, which replaces
+ * the file inodes; a watch on a file path dies with its inode and the addon
+ * would stop seeing that resource for the rest of the session. A watcher on the
+ * root survives the replacement and reports the new files. Both `change` and
+ * `add` mean the same thing here: after a rebuild the file can arrive as either.
+ */
+export const chokidarFactory: WatcherFactory = (root, files, options, handlers) => {
+  const watched = new Set(files);
+  const report = (file: string): void => {
+    if (watched.has(file)) handlers.onChange(file);
+  };
+  const watcher = chokidar.watch(root, { ...options, depth: watchDepth(root, files) });
+  watcher.on('change', report);
+  watcher.on('add', report);
   // An unhandled `error` event on an EventEmitter throws; chokidar reports
   // EMFILE, inotify limits and permission failures that way, so it is routed
   // to the log like every other failure of this addon.
@@ -89,12 +128,17 @@ export class WatcherRegistry {
   constructor(private readonly deps: RegistryDeps) {}
 
   /** Start watching `name`, unless it is already watched. */
-  ensure(name: string, files: string[]): void {
+  ensure(name: string, files: readonly string[]): void {
     if (this.watchers.has(name)) return;
-    const watcher = this.deps.createWatcher(files, watchOptions(process.env), {
-      onChange: (file) => this.handleChange(name, file),
-      onError: (error) => this.deps.log(`watcher error for ${name}: ${describe(error)}`),
-    });
+    const watcher = this.deps.createWatcher(
+      this.deps.resourcesDir,
+      files,
+      watchOptions(process.env),
+      {
+        onChange: (file) => this.handleChange(name, file),
+        onError: (error) => this.deps.log(`watcher error for ${name}: ${describe(error)}`),
+      },
+    );
     this.watchers.set(name, watcher);
     this.deps.log(`watching ${name} (${files.length} files)`);
   }

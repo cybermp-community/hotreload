@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { WatcherRegistry, watchOptions } from './registry';
+import { WatcherRegistry, watchDepth, watchOptions } from './registry';
 
 const makeDeps = () => {
   const watchers: Array<{
-    files: string[];
+    root: string;
+    files: readonly string[];
     onChange: (f: string) => void;
     onError: (e: unknown) => void;
     closed: boolean;
@@ -11,12 +12,20 @@ const makeDeps = () => {
   const restarts: string[] = [];
   const logs: string[] = [];
   const deps = {
+    resourcesDir: '/r',
     createWatcher: (
-      files: string[],
+      root: string,
+      files: readonly string[],
       _o: unknown,
       handlers: { onChange: (f: string) => void; onError: (e: unknown) => void },
     ) => {
-      const entry = { files, onChange: handlers.onChange, onError: handlers.onError, closed: false };
+      const entry = {
+        root,
+        files,
+        onChange: handlers.onChange,
+        onError: handlers.onError,
+        closed: false,
+      };
       watchers.push(entry);
       return { close: () => { entry.closed = true; } };
     },
@@ -25,6 +34,19 @@ const makeDeps = () => {
   };
   return { deps, watchers, restarts, logs };
 };
+
+describe('watchDepth', () => {
+  it('counts the directory levels between the root and the file', () => {
+    expect(watchDepth('/r', ['/r/hud/server.js'])).toBe(1);
+    expect(watchDepth('/r', ['/r/hud/server.js', '/r/hud/dist/server.js'])).toBe(2);
+    expect(watchDepth('/r', ['/r/server.js'])).toBe(0);
+    expect(watchDepth('/r', ['/r/hud/server.js', '/r/inv/client.js'])).toBe(1);
+  });
+
+  it('ignores paths outside the root', () => {
+    expect(watchDepth('/r', ['/other/server.js'])).toBe(0);
+  });
+});
 
 describe('watchOptions', () => {
   it('uses write-stability for native events', () => {
@@ -53,6 +75,14 @@ describe('WatcherRegistry', () => {
     registry.ensure('hud', ['/r/hud/server.js']);
     expect(watchers).toHaveLength(1);
     expect(registry.size).toBe(1);
+  });
+
+  it('watches the resources root, which a build does not replace', () => {
+    const { deps, watchers } = makeDeps();
+    const registry = new WatcherRegistry(deps);
+    registry.ensure('hud', ['/r/hud/server.js']);
+    expect(watchers[0]?.root).toBe('/r');
+    expect(watchers[0]?.files).toEqual(['/r/hud/server.js']);
   });
 
   it('restarts once per change and ignores changes while a restart is in flight', () => {

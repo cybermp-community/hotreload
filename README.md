@@ -15,6 +15,9 @@ the addon registers nothing.
 - The addon watches the files that manifest names — `client_script`,
   `server_script`, `shared_script` — and restarts the resource through
   `mp.resources.restart(name)` when one of them changes.
+- It watches the resources directory, not the script files themselves, so a
+  `cybermp build` that replaces a resource directory still reloads that
+  resource: the rebuilt files are reported like any other save.
 - One restart per change: changes that arrive while a restart is running are
   ignored, and a restart that fails does not leave the resource stuck.
 - Load order does not matter. A resource that started before the addon is picked

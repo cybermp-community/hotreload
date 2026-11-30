@@ -67,6 +67,7 @@ function start(): void {
   const logged = new Set<string>();
 
   const registry = new WatcherRegistry({
+    resourcesDir,
     createWatcher: chokidarFactory,
     restart: (name) => {
       writeState(markPending(readState(), name, Date.now()));
