@@ -91,6 +91,7 @@ pnpm test          # юнит-тесты модулей manifest, registry и pr
 pnpm typecheck
 pnpm run check     # контракт аддона и порядок в server.toml
 pnpm run build     # пишет resources/hotreload
+pnpm run types:build  # пересобирает types/generated из shared realm
 pnpm download      # скачать серверные бинарники CyberMP
 pnpm dev           # NODE_ENV=development — единственный режим, где аддон работает
 ```

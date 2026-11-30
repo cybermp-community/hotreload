@@ -8,6 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@cybermp-community/hotreload-shared": "workspace:*",
     "chokidar": "^5.0.0",
     "smol-toml": "^1.6.0"
   },

@@ -21,19 +21,8 @@ export const PROTOCOL_KEY = 'hotreload';
 export const PROTOCOL_VERSION = 1;
 export const WINDOW_MS = 10_000;
 
-/** One reload of one resource. `seq` grows per resource so consumers can dedupe. */
-export interface ReloadEntry {
-  seq: number;
-  at: number;
-}
-
-/** The value stored under {@link PROTOCOL_KEY}. */
-export interface HotreloadState {
-  v: typeof PROTOCOL_VERSION;
-  windowMs: number;
-  pending: Record<string, ReloadEntry>;
-  last: Record<string, ReloadEntry>;
-}
+export type { HotreloadState, ReloadEntry };
+import type { HotreloadState, ReloadEntry } from '@cybermp-community/hotreload-shared';
 
 /** A state with no reload recorded. */
 export function emptyState(): HotreloadState {

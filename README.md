@@ -89,6 +89,7 @@ pnpm test          # unit tests of the manifest, registry and protocol modules
 pnpm typecheck
 pnpm run check     # addon contract and server.toml order
 pnpm run build     # writes resources/hotreload
+pnpm run types:build  # regenerates types/generated from the shared realm
 pnpm download      # fetch the CyberMP server binaries
 pnpm dev           # NODE_ENV=development, the only mode where the addon acts
 ```

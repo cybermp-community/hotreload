@@ -17,6 +17,7 @@
     "prod": "cybermp run --prod",
     "pack": "cybermp pack hotreload",
     "test": "pnpm -r test && node --test scripts/",
+    "types:build": "pnpm --filter @cybermp-community/hotreload-shared run types:emit",
     "typecheck": "pnpm -r --if-present run typecheck"
   },
   "devDependencies": {

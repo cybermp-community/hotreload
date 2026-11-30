@@ -1,22 +1,7 @@
 /**
- * Types for resources that consume the soft-reload protocol.
+ * Entry of the published package types.
  *
- * The addon stores this value in server-global meta under the `hotreload` key.
- * Import the interfaces instead of re-declaring the shape in your resource.
+ * The shapes themselves live in the `shared` realm, so the addon and its
+ * consumers use one declaration; `types:build` emits them into `generated/`.
  */
-export interface ReloadEntry {
-  /** Monotonic per-resource reload counter. */
-  seq: number;
-  /** When the restart was issued, in `Date.now()` milliseconds. */
-  at: number;
-}
-
-export interface HotreloadState {
-  v: 1;
-  /** How long an entry counts as current. */
-  windowMs: number;
-  /** Restarts that were issued and have not completed. */
-  pending: Record<string, ReloadEntry>;
-  /** Restarts that completed. */
-  last: Record<string, ReloadEntry>;
-}
+export * from './generated/index.js';
