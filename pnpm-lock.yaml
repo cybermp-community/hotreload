@@ -197,6 +197,20 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
 
+  addons/soft-reload-probe: {}
+
+  addons/soft-reload-probe/server:
+    devDependencies:
+      '@cybermp/server-types':
+        specifier: 3.2.8
+        version: 3.2.8
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
 packages:
 
   '@biomejs/biome@2.6.9':

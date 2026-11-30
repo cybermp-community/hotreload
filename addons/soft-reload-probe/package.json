@@ -1,0 +1,11 @@
+{
+  "name": "@cybermp-community/hotreload-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Development probe: logs whether its stop and boot were a hot reload.",
+  "type": "module",
+  "cybermp": {
+    "resource": "soft-reload-probe",
+    "build": { "server": { "entry": "server/src/index.ts" } }
+  }
+}

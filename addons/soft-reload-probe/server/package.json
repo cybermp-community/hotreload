@@ -1,0 +1,14 @@
+{
+  "name": "@cybermp-community/hotreload-probe-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cybermp/server-types": "3.2.8",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
