@@ -12,7 +12,7 @@
  * The wrapper is a thin adapter over the same lookup the meta key answers, and
  * it never lets a throw cross a resource boundary.
  */
-import type { ReloadEntry } from './protocol.js';
+import type { ReloadEntry } from '@cybermp-community/hotreload-shared';
 import { describe } from './registry.js';
 
 /** Shape of the register half of `mp.exports`. */

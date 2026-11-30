@@ -25,8 +25,8 @@ import {
   parseState,
   PROTOCOL_KEY,
   reloadInfo,
-  type HotreloadState,
 } from './protocol.js';
+import type { HotreloadState } from '@cybermp-community/hotreload-shared';
 
 const SELF_FALLBACK = 'hotreload';
 const PREFIX = '[hotreload]';
