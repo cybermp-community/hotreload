@@ -7,26 +7,27 @@
  * resources directory is therefore the parent of this file's directory, which is
  * correct even when the server is started with a custom `-rdir`.
  *
- * Three pieces do the work and are unit-tested on their own:
- * `manifest.ts` decides what to watch, `registry.ts` owns the watchers and the
- * restart guard, `protocol.ts` records a reload so other resources can tell a
- * hot restart from a cold one. This file only wires them to `mp`.
+ * The pieces do the work and are unit-tested on their own:
+ * `ensure.ts` decides whether a started resource is the project's to watch,
+ * `manifest.ts` decides what to watch inside it, `registry.ts` owns the watchers
+ * and the restart guard, `protocol.ts` records a reload so other resources can
+ * tell a hot restart from a cold one. This file only wires them to `mp`.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { ResourceState } from '@cybermp/server-types';
+import type { HotreloadState } from '@cybermp-community/hotreload-shared';
+import { createEnsure } from './ensure';
 import { registerExports } from './exports';
-import { planWatch, resourcesDirFrom } from './manifest';
-import { chokidarFactory, describe, WatcherRegistry } from './registry';
+import { resourcesDirFrom } from './manifest';
 import {
   dropResource,
   markPending,
   markStarted,
-  parseState,
   PROTOCOL_KEY,
+  parseState,
   reloadInfo,
 } from './protocol';
-import type { HotreloadState } from '@cybermp-community/hotreload-shared';
+import { chokidarFactory, describe, WatcherRegistry } from './registry';
 
 const SELF_FALLBACK = 'hotreload';
 const PREFIX = '[hotreload]';
@@ -64,7 +65,6 @@ function start(): void {
   }
 
   const self = currentName();
-  const logged = new Set<string>();
 
   const registry = new WatcherRegistry({
     resourcesDir,
@@ -76,32 +76,12 @@ function start(): void {
     log,
   });
 
-  const skipOnce = (name: string, reason: string): void => {
-    if (logged.has(name)) return;
-    logged.add(name);
-    log(`skip ${name}: ${reason}`);
-  };
-
-  const ensure = (name: string): void => {
-    let manifestText: string;
-    try {
-      manifestText = readFileSync(join(resourcesDir, name, 'resource.toml'), 'utf8');
-    } catch (error) {
-      skipOnce(name, `unreadable manifest (${describe(error)})`);
-      return;
-    }
-    const plan = planWatch({
-      resourceName: name,
-      selfName: self,
-      manifestText,
-      resourceDir: join(resourcesDir, name),
-    });
-    if (plan.kind === 'skip') {
-      skipOnce(name, plan.reason);
-      return;
-    }
-    registry.ensure(name, plan.files);
-  };
+  const ensure = createEnsure({
+    resourcesDir,
+    selfName: self,
+    registry,
+    log,
+  });
 
   mp.events.on('anyServerResourceStart', (name: string) => {
     try {
